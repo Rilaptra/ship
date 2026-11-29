@@ -108,15 +108,24 @@ export function resolveShipConfig(cwd = process.cwd()): ResolvedShipConfig {
 
   let pkgName = basename(cwd);
   let pkgScope: string | undefined;
+  let binName: string | undefined;
   const pkgPath = join(cwd, "package.json");
   if (existsSync(pkgPath)) {
     try {
-      const pkg = JSON.parse(readFileSync(pkgPath, "utf-8")) as { name?: string };
+      const pkg = JSON.parse(readFileSync(pkgPath, "utf-8")) as {
+        name?: string;
+        bin?: string | Record<string, string>;
+      };
       if (pkg.name) {
         pkgName = pkg.name;
         if (pkg.name.startsWith("@") && pkg.name.includes("/")) {
           pkgScope = pkg.name.split("/")[0];
         }
+      }
+      if (typeof pkg.bin === "string") {
+        binName = pkgName.replace(/^@[^/]+\//, "");
+      } else if (pkg.bin && typeof pkg.bin === "object") {
+        binName = Object.keys(pkg.bin)[0];
       }
     } catch {
       // Fallback to directory name
@@ -124,6 +133,19 @@ export function resolveShipConfig(cwd = process.cwd()): ResolvedShipConfig {
   }
 
   const targets = raw.targets && raw.targets.length > 0 ? raw.targets : autoDetectTargets(cwd);
+  const detectedBinaries =
+    raw.binaries && raw.binaries.length > 0
+      ? raw.binaries
+      : binName && existsSync(join(cwd, "src", "cli.ts"))
+        ? [
+            {
+              kind: "bun" as const,
+              entrypoint: "./src/cli.ts",
+              outfile: `dist/${binName}`,
+              bytecode: true,
+            },
+          ]
+        : [];
 
   return {
     projectName: raw.projectName ?? pkgName,
@@ -140,13 +162,13 @@ export function resolveShipConfig(cwd = process.cwd()): ResolvedShipConfig {
     },
     verify: {
       build: raw.verify?.build ?? false,
-      test: raw.verify?.test ?? false,
+      test: raw.verify?.test ?? existsSync(join(cwd, "tests")),
       rust: raw.verify?.rust ?? false,
       buildScript: raw.verify?.buildScript ?? "build",
     },
     targets,
     versionSync: raw.versionSync,
-    binaries: raw.binaries ?? [],
+    binaries: detectedBinaries,
     publish: {
       npm: raw.publish?.npm ?? false,
       githubPackages: raw.publish?.githubPackages ?? false,

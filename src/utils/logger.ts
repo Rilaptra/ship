@@ -89,6 +89,7 @@ export class Spinner {
       i = (i + 1) % frames.length;
       process.stderr.write(`\r\x1b[2K${c.cyan(`  ${frames[i]} ${text}`)}`);
     }, 80);
+    if (typeof this.timer.unref === "function") this.timer.unref();
   }
 
   stop(ok: boolean, text: string): void {

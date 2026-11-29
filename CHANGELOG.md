@@ -8,16 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.1.0] - 2026-11-29
 
 ### ✨ Added
-- Added new module/feature file: src/ai/gemini.ts.
-- Added new module/feature file: src/cli.ts.
-- Added new module/feature file: src/commands/init.ts.
-- Added new module/feature file: src/commands/pr.ts.
-- Added new module/feature file: src/commands/release.ts.
-- Added new module/feature file: src/commands/setup.ts.
-- Added new module/feature file: src/core/binary.ts.
-- Added new module/feature file: src/core/changelog.ts.
-- Added new module/feature file: src/core/semver.ts.
-- Added new module/feature file: src/core/sync.ts.
+- Feature commit: "feat: release v1.1.0 (38 file(s) updated)".
+- Added new public export `hasGitCommits` in src/utils/shell.ts.
+- Added new public export `hasGitRemote` in src/utils/shell.ts.
 
 ## [1.0.0] - 2026-11-29
 

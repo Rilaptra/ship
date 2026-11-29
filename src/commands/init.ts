@@ -53,6 +53,7 @@ export async function runInit(options: InitOptions = {}): Promise<InitResult> {
     changelogPath: config.changelogPath,
     releaseNotesPath: config.releaseNotesPath,
     targets: config.targets,
+    ...(config.binaries.length > 0 ? { binaries: config.binaries } : {}),
     publish: {
       npm: activePreset === "bun-pkg" || activePreset === "all",
       githubPackages: activePreset === "bun-pkg" || activePreset === "all",

@@ -62,6 +62,8 @@ export {
   execSyncCmd,
   getRecentCommits,
   getWorkingDiff,
+  hasGitCommits,
+  hasGitRemote,
   smartPushBranch,
   smartPushTag,
 } from "./utils/shell.js";

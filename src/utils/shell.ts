@@ -86,6 +86,14 @@ export function gitRun(args: string[], cwd = process.cwd()): string {
   return res.stdout;
 }
 
+export function hasGitCommits(cwd = process.cwd()): boolean {
+  return gitSync(["rev-parse", "--verify", "HEAD"], cwd).ok;
+}
+
+export function hasGitRemote(remote = "origin", cwd = process.cwd()): boolean {
+  return gitSync(["remote", "get-url", remote], cwd).ok;
+}
+
 export function detectCurrentBranch(cwd = process.cwd()): string {
   const res = gitSync(["rev-parse", "--abbrev-ref", "HEAD"], cwd);
   return res.ok && res.stdout && res.stdout !== "HEAD" ? res.stdout : "main";
@@ -143,7 +151,9 @@ export function getRecentCommits(cwd = process.cwd(), baseRef?: string): string[
 
 export async function smartPushBranch(branch: string, cwd = process.cwd()): Promise<void> {
   const git = requireGit();
-  const push = await execAsyncCmd([git, "push", "origin", branch], { cwd, silent: true });
+  const localBranchExists = gitSync(["rev-parse", "--verify", `refs/heads/${branch}`], cwd).ok;
+  const refspec = localBranchExists ? branch : `HEAD:${branch}`;
+  const push = await execAsyncCmd([git, "push", "-u", "origin", refspec], { cwd, silent: true });
   if (push.ok) return;
   if (push.stderr.includes("fetch first") || push.stderr.includes("non-fast-forward")) {
     const pull = await execAsyncCmd([git, "pull", "--rebase", "origin", branch], {
@@ -151,7 +161,10 @@ export async function smartPushBranch(branch: string, cwd = process.cwd()): Prom
       silent: true,
     });
     if (!pull.ok) throw new Error(`git pull --rebase failed: ${pull.stderr || pull.stdout}`);
-    const retry = await execAsyncCmd([git, "push", "origin", branch], { cwd, silent: true });
+    const retry = await execAsyncCmd([git, "push", "-u", "origin", refspec], {
+      cwd,
+      silent: true,
+    });
     if (!retry.ok) throw new Error(`git push retry failed: ${retry.stderr || retry.stdout}`);
     return;
   }

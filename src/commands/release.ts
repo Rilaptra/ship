@@ -18,7 +18,11 @@ import {
   getGeminiApiKey,
 } from "../ai/gemini.js";
 import { buildBinaryArtifact } from "../core/binary.js";
-import { prependChangelogEntry, writeReleaseNotesFile } from "../core/changelog.js";
+import {
+  extractChangelogSection,
+  prependChangelogEntry,
+  writeReleaseNotesFile,
+} from "../core/changelog.js";
 import { analyzeDiffForSemver, filterDiffByPaths } from "../core/semver.js";
 import {
   readTargetVersion,
@@ -42,6 +46,8 @@ import {
   getWorkingDiff,
   gitRun,
   gitSync,
+  hasGitCommits,
+  hasGitRemote,
   smartPushBranch,
   smartPushTag,
 } from "../utils/shell.js";
@@ -206,11 +212,35 @@ export async function runRelease(flags: ReleaseFlags): Promise<ReleaseOutcome> {
   }
 
   let backupArchive: string | null = null;
+  let committed = false;
 
   try {
     // Step 1: Git pre-flight & change detection
     printStep(1, 7, "Detect Changes & SemVer Signals", quiet);
-    if (!flags.dryRun && !flags.noPush) {
+    const isInitialCommit = !hasGitCommits(cwd);
+    const hasOrigin = hasGitRemote("origin", cwd);
+    let skipPush = flags.noPush;
+
+    if (!flags.dryRun && !skipPush && !hasOrigin) {
+      if (interactive) {
+        const localOnly = await tuiConfirm(
+          'No git remote "origin" configured yet — commit & tag locally without pushing?',
+          true,
+        );
+        if (!localOnly) {
+          throw new Error(
+            'Git remote "origin" not found. Run `git remote add origin <repo-url>` first, or pass --no-push.',
+          );
+        }
+        skipPush = true;
+      } else {
+        throw new Error(
+          'Git remote "origin" not found. Add remote or pass --no-push for local-only release.',
+        );
+      }
+    }
+
+    if (!flags.dryRun && !skipPush && hasOrigin && !isInitialCommit) {
       const fetchRes = gitSync(["fetch", "origin"], cwd);
       if (fetchRes.ok) {
         const st = gitSync(["status", "-uno"], cwd);
@@ -309,7 +339,37 @@ export async function runRelease(flags: ReleaseFlags): Promise<ReleaseOutcome> {
     }
 
     let aiPlan: AiReleasePlan;
-    if (apiKey && !flags.bumpOverride) {
+    if (isInitialCommit && !flags.bumpOverride) {
+      const initialTargets: AiReleasePlan["targets"] = {};
+      for (const tc of targetContexts) {
+        initialTargets[tc.target.id] = {
+          version: tc.currentVersion,
+          bump: "none",
+          reason: "Initial repository release (keeping current manifest version)",
+        };
+      }
+      const primaryVer = targetContexts[0]?.currentVersion ?? "1.0.0";
+      const existingChangelog = existsSync(join(cwd, config.changelogPath))
+        ? await Bun.file(join(cwd, config.changelogPath)).text()
+        : "";
+      const existingSection = extractChangelogSection(existingChangelog, primaryVer);
+      aiPlan = {
+        targets: initialTargets,
+        commitMessage: `chore: initial release v${primaryVer}`,
+        changelog: existingSection
+          ? `## [${primaryVer}] - ${new Date().toISOString().split("T")[0]}\n\n${existingSection}`
+          : buildLocalReleasePlan({
+              projectName: config.projectName,
+              targets: targetContexts,
+              overallAnalysis,
+            }).changelog,
+        releaseNotes:
+          existingSection ??
+          `### ${config.projectName} v${primaryVer}\n\n- Initial release of ${config.projectName}.`,
+        readmeBlocks: "",
+        source: "local-semver",
+      };
+    } else if (apiKey && !flags.bumpOverride) {
       spinner.start(`Analyzing SemVer & generating notes with ${model}...`);
       try {
         aiPlan = await generateAiReleasePlan({
@@ -426,7 +486,16 @@ export async function runRelease(flags: ReleaseFlags): Promise<ReleaseOutcome> {
     }
 
     syncVersionFiles(config, cwd, versionMap, log);
-    prependChangelogEntry(config.changelogPath, aiPlan.changelog, cwd);
+    const primaryVerForLog = plannedTargets[0]?.newVersion;
+    const currentChangelogText = existsSync(join(cwd, config.changelogPath))
+      ? await Bun.file(join(cwd, config.changelogPath)).text()
+      : "";
+    const alreadyHasSection =
+      Boolean(primaryVerForLog) &&
+      Boolean(extractChangelogSection(currentChangelogText, primaryVerForLog!));
+    if (!alreadyHasSection) {
+      prependChangelogEntry(config.changelogPath, aiPlan.changelog, cwd);
+    }
     const releaseNotesFile = writeReleaseNotesFile(
       config.releaseNotesPath,
       aiPlan.releaseNotes,
@@ -462,6 +531,7 @@ export async function runRelease(flags: ReleaseFlags): Promise<ReleaseOutcome> {
     printStep(6, 7, "Git Commit & Tags", quiet);
     gitRun(["add", "."], cwd);
     gitRun(["commit", "-m", aiPlan.commitMessage], cwd);
+    committed = true;
 
     const createdTags: Array<{ tag: string; makeLatest: boolean; title: string }> = [];
     for (const pt of plannedTargets) {
@@ -476,13 +546,13 @@ export async function runRelease(flags: ReleaseFlags): Promise<ReleaseOutcome> {
     // Step 7: Push & Publish
     printStep(7, 7, "Push & Publish", quiet);
     const published = { npm: false, githubPackages: false, githubRelease: false };
-    if (!flags.noPush) {
+    if (!skipPush) {
       spinner.start(`Pushing ${config.branch} and ${createdTags.length} tag(s)...`);
       await smartPushBranch(config.branch, cwd);
       for (const t of createdTags) await smartPushTag(t.tag, cwd);
       spinner.stop(true, "Pushed branch and tags to origin.");
     } else {
-      log.info("Push skipped (--no-push).");
+      log.info("Push skipped (local-only mode).");
     }
 
     if (flags.npm || config.publish.npm) {
@@ -495,7 +565,7 @@ export async function runRelease(flags: ReleaseFlags): Promise<ReleaseOutcome> {
         log,
       );
     }
-    if ((flags.ghRelease || config.publish.githubRelease) && !flags.noPush) {
+    if ((flags.ghRelease || config.publish.githubRelease) && !skipPush) {
       for (const t of createdTags) {
         const ok = await publishGithubRelease({
           tag: t.tag,
@@ -541,12 +611,20 @@ export async function runRelease(flags: ReleaseFlags): Promise<ReleaseOutcome> {
       published,
     };
   } catch (err) {
+    spinner.stop(false, "Release step failed.");
     const msg = err instanceof Error ? err.message : String(err);
     if (!quiet) log.error(`Release pipeline failed: ${msg}`);
-    if (backupArchive && existsSync(backupArchive)) {
+    if (!committed && backupArchive && existsSync(backupArchive)) {
       log.warn("Restoring pre-release backup archive...");
       await restoreReleaseBackup(backupArchive, cwd);
       rmSync(backupArchive, { force: true });
+    } else if (committed && backupArchive && existsSync(backupArchive)) {
+      rmSync(backupArchive, { force: true });
+      if (!quiet) {
+        log.info(
+          "Commit & tag were already created locally — fix remote/publish and push manually.",
+        );
+      }
     }
     if (flags.notify || config.notify.enabled) {
       await tuiNotify({
