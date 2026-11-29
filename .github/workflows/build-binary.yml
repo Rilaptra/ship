@@ -1,0 +1,48 @@
+name: Build & Publish Standalone Binaries
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-binary:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            artifact: ship-linux-x64
+          - os: windows-latest
+            artifact: ship-windows-x64.exe
+          - os: macos-latest
+            artifact: ship-darwin-arm64
+
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.5"
+
+      - name: Install & compile standalone binary
+        shell: bash
+        run: |
+          bun install --frozen-lockfile
+          mkdir -p dist-bin
+          bun build --compile --bytecode ./src/cli.ts --outfile "dist-bin/${{ matrix.artifact }}"
+          bun -e "const p='dist-bin/${{ matrix.artifact }}'; const h=Bun.SHA256.hash(await Bun.file(p).bytes(),'hex'); await Bun.write(p+'.sha256', h+'  ${{ matrix.artifact }}\n');"
+
+      - name: Upload binary + SHA-256 to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "${GITHUB_REF_NAME}" \
+            "dist-bin/${{ matrix.artifact }}" \
+            "dist-bin/${{ matrix.artifact }}.sha256" \
+            --clobber

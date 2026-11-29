@@ -1,0 +1,37 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [1.1.0] - 2026-11-29
+
+### ✨ Added
+- Added new module/feature file: src/ai/gemini.ts.
+- Added new module/feature file: src/cli.ts.
+- Added new module/feature file: src/commands/init.ts.
+- Added new module/feature file: src/commands/pr.ts.
+- Added new module/feature file: src/commands/release.ts.
+- Added new module/feature file: src/commands/setup.ts.
+- Added new module/feature file: src/core/binary.ts.
+- Added new module/feature file: src/core/changelog.ts.
+- Added new module/feature file: src/core/semver.ts.
+- Added new module/feature file: src/core/sync.ts.
+
+## [1.0.0] - 2026-11-29
+
+### ✨ Added
+
+- Initial standalone release of `@rilaptra/ship` (`rship` CLI & programmatic API) for Bun `>=1.4.5`.
+- Semantic Versioning (`major.minor.patch`) diff analyzer (`analyzeDiffForSemver`) combined with Gemini AI release reasoning so bumps accurately distinguish breaking `MAJOR`, feature `MINOR`, and fix `PATCH` changes.
+- Separate detailed `CHANGELOG.md` entries (review-focused, zero diff bloat) and concise `.rship/release-notes.md` summaries for GitHub Releases.
+- Multi-target release pipeline (`rship release`) supporting primary `package.json`, optional Rust `Cargo.toml`, custom tag templates, per-target `latest` vs `non-latest` GitHub Release flags, npmjs.org + GitHub Packages publishing, and `@rilaptra/patch` README auto-sync + `.tar.gz` rollback backups.
+- Pull Request generator (`rship pr`) with AI title/summary + SemVer impact classification via `gh pr create`.
+- Standalone binary compiler & checksum utility (`rship binary`) supporting `bun build --compile` and low-RAM `cargo build --release -j 2` with native `Bun.SHA256` `.sha256` digests.
+- Universal code verification pipeline (`rship verify`) with `bun fmt`, `bun check`, `--test`, `--build`, `--rust`, `--staged`, and `--skeleton` diagnostics-to-patch export via `@rilaptra/patch`.
+- Version synchronization (`rship sync`) across `package.json`, `Cargo.toml`, generated version modules, and README badges.
+- Schema-driven `.env.example` interactive setup wizard (`rship setup`) powered by `@rilaptra/tui`.
+- Production CI/CD & Dependabot scaffolder (`rship init`) generating `bunfig.toml`, `ship.config.json`, `ci.yml`, `release.yml`, `pr-check.yml`, `build-binary.yml`, and `dependabot.yml`.
+
+[1.0.0]: https://github.com/Rilaptra/ship/releases/tag/v1.0.0

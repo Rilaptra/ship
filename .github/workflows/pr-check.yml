@@ -1,0 +1,22 @@
+name: PR Gate
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+    branches: [main]
+
+jobs:
+  pr-policy:
+    name: Conventional PR Title & SemVer Label
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate Conventional PR Title
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          if echo "$PR_TITLE" | grep -Eq '^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([^)]+\))?!?: .+'; then
+            echo "Valid Conventional PR title: $PR_TITLE"
+          else
+            echo "::error::PR title must follow Conventional Commits (e.g. feat(scope): description or feat!: breaking change)"
+            exit 1
+          fi

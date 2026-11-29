@@ -1,0 +1,23 @@
+{
+  "projectName": "@rilaptra/ship",
+  "branch": "main",
+  "changelogPath": "CHANGELOG.md",
+  "releaseNotesPath": ".rship/release-notes.md",
+  "targets": [
+    {
+      "id": "main",
+      "name": "@rilaptra/ship",
+      "kind": "package.json",
+      "manifestPath": "package.json",
+      "paths": ["src/", "package.json", "bin/"],
+      "tagTemplate": "v{{version}}",
+      "makeLatest": true,
+      "createTag": true
+    }
+  ],
+  "publish": {
+    "npm": true,
+    "githubPackages": true,
+    "githubRelease": true
+  }
+}
