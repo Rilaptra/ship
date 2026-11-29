@@ -68,21 +68,21 @@ export function buildFallbackChangelog(
   const lines: string[] = [`## [${version}] - ${date}`, ""];
 
   if (analysis.breakingSignals.length > 0) {
-    lines.push("### 💥 Breaking Changes");
+    lines.push("### 💥 Breaking Changes", "");
     for (const s of analysis.breakingSignals.slice(0, 8)) {
       lines.push(`- ${s.reason}.`);
     }
     lines.push("");
   }
   if (analysis.minorSignals.length > 0) {
-    lines.push("### ✨ Added");
+    lines.push("### ✨ Added", "");
     for (const s of analysis.minorSignals.slice(0, 10)) {
       lines.push(`- ${s.reason}.`);
     }
     lines.push("");
   }
   if (analysis.patchSignals.length > 0 || lines.length <= 2) {
-    lines.push("### 🔧 Changed & Fixed");
+    lines.push("### 🔧 Changed & Fixed", "");
     if (analysis.patchSignals.length > 0) {
       for (const s of analysis.patchSignals.slice(0, 10)) {
         lines.push(`- ${s.reason}.`);

@@ -94,6 +94,11 @@ export function hasGitRemote(remote = "origin", cwd = process.cwd()): boolean {
   return gitSync(["remote", "get-url", remote], cwd).ok;
 }
 
+export function getLatestTag(cwd = process.cwd()): string | undefined {
+  const res = gitSync(["describe", "--tags", "--abbrev=0"], cwd);
+  return res.ok && res.stdout ? res.stdout : undefined;
+}
+
 export function detectCurrentBranch(cwd = process.cwd()): string {
   const res = gitSync(["rev-parse", "--abbrev-ref", "HEAD"], cwd);
   return res.ok && res.stdout && res.stdout !== "HEAD" ? res.stdout : "main";

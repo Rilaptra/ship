@@ -60,6 +60,7 @@ export {
   detectRepoUrl,
   execAsyncCmd,
   execSyncCmd,
+  getLatestTag,
   getRecentCommits,
   getWorkingDiff,
   hasGitCommits,

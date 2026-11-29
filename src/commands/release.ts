@@ -42,6 +42,7 @@ import { resolveShipConfig, saveUserPrefs } from "../utils/config.js";
 import { c, createLogger, printStep, Spinner, write } from "../utils/logger.js";
 import {
   execAsyncCmd,
+  getLatestTag,
   getRecentCommits,
   getWorkingDiff,
   gitRun,
@@ -252,7 +253,8 @@ export async function runRelease(flags: ReleaseFlags): Promise<ReleaseOutcome> {
     }
 
     const diff = getWorkingDiff(cwd);
-    const recentCommits = getRecentCommits(cwd);
+    const latestTag = isInitialCommit ? undefined : getLatestTag(cwd);
+    const recentCommits = isInitialCommit ? [] : getRecentCommits(cwd, latestTag);
     const overallAnalysis = analyzeDiffForSemver(diff, recentCommits);
 
     const targetContexts = config.targets.map((target) => {
@@ -510,6 +512,10 @@ export async function runRelease(flags: ReleaseFlags): Promise<ReleaseOutcome> {
       applyReadmePatchBlocks(aiPlan.readmeBlocks, config.readmePath, cwd, log);
     }
 
+    // Auto-format generated manifests/CHANGELOG/README so git commit & prepublishOnly stay clean
+    const bunBin = Bun.which("bun") ?? process.execPath;
+    await execAsyncCmd([bunBin, "fmt"], { cwd, silent: true });
+
     // Step 5: Optional Binary Compilation + SHA-256 Checksums
     printStep(5, 7, "Build Binaries & SHA-256 Checksums", quiet);
     const binaries: BinaryArtifact[] = [];
@@ -555,10 +561,10 @@ export async function runRelease(flags: ReleaseFlags): Promise<ReleaseOutcome> {
       log.info("Push skipped (local-only mode).");
     }
 
-    if (flags.npm || config.publish.npm) {
+    if ((flags.npm || config.publish.npm) && !skipPush) {
       published.npm = await publishToNpm(cwd, log);
     }
-    if (flags.ghPackages || config.publish.githubPackages) {
+    if ((flags.ghPackages || config.publish.githubPackages) && !skipPush) {
       published.githubPackages = await publishToGithubPackages(
         config.publish.registryScope,
         cwd,

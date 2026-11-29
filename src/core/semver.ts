@@ -109,6 +109,9 @@ export function analyzeDiffForSemver(diff: string, recentCommits: string[] = [])
   const patchSignals: SemverSignal[] = [];
 
   for (const msg of recentCommits) {
+    if (/^(?:feat|fix|chore)(?:\(release\))?:\s*(?:initial\s+)?release\s+v?\d+/i.test(msg)) {
+      continue;
+    }
     if (/^[a-z]+(?:\([^)]+\))?!:/.test(msg) || /\bBREAKING CHANGE\b/i.test(msg)) {
       breakingSignals.push({ level: "major", reason: `Breaking commit marker: "${msg}"` });
     } else if (/^feat(?:\([^)]+\))?:/.test(msg)) {

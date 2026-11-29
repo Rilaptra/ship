@@ -142,7 +142,7 @@ export function resolveShipConfig(cwd = process.cwd()): ResolvedShipConfig {
               kind: "bun" as const,
               entrypoint: "./src/cli.ts",
               outfile: `dist/${binName}`,
-              bytecode: true,
+              bytecode: false,
             },
           ]
         : [];

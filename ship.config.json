@@ -16,8 +16,8 @@
     }
   ],
   "publish": {
-    "npm": true,
-    "githubPackages": true,
-    "githubRelease": true
+    "npm": false,
+    "githubPackages": false,
+    "githubRelease": false
   }
 }

@@ -55,9 +55,9 @@ export async function runInit(options: InitOptions = {}): Promise<InitResult> {
     targets: config.targets,
     ...(config.binaries.length > 0 ? { binaries: config.binaries } : {}),
     publish: {
-      npm: activePreset === "bun-pkg" || activePreset === "all",
-      githubPackages: activePreset === "bun-pkg" || activePreset === "all",
-      githubRelease: true,
+      npm: false,
+      githubPackages: false,
+      githubRelease: false,
     },
   };
   templates.unshift({
