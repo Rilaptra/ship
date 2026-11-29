@@ -8,5 +8,6 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+generated/
 .rship/
 .rpatch-backup-*.tar.gz

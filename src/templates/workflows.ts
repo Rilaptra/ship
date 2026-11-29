@@ -367,10 +367,22 @@ jobs:
 
       - name: Upload binary + SHA-256 to GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
         env:
           GH_TOKEN: \${{ github.token }}
         run: |
-          gh release upload "\${GITHUB_REF_NAME}" \\
+          TAG="\${GITHUB_REF_NAME}"
+          for i in $(seq 1 24); do
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              break
+            fi
+            echo "Waiting for release $TAG to be created ($i/24)..."
+            sleep 5
+          done
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "$TAG" --generate-notes || true
+          fi
+          gh release upload "$TAG" \\
             "dist-bin/\${{ matrix.artifact }}" \\
             "dist-bin/\${{ matrix.artifact }}.sha256" \\
             --clobber
@@ -391,6 +403,11 @@ export function generatePresetTemplates(
       ? "/ghost-agent"
       : undefined;
 
+  files.push({
+    path: ".gitattributes",
+    content: "* text=auto eol=lf\n",
+    description: "Enforce consistent LF line endings across Windows/Linux/macOS CI",
+  });
   files.push({
     path: "bunfig.toml",
     content: renderBunfigToml(isNext),
