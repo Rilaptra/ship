@@ -1,6 +1,6 @@
 {
   "name": "@rilaptra/ship",
-  "version": "1.2.3",
+  "version": "1.2.4",
   "description": "Bun-first DevOps, SemVer AI release automation, verification, PR, binary checksum, and CI/CD scaffolder CLI & library.",
   "keywords": [
     "ai",
