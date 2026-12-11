@@ -42,6 +42,14 @@ describe("CI/CD templates & rship init", () => {
     expect(releaseYml).toContain("npm publish --access public --provenance");
     expect(releaseYml).toContain("https://npm.pkg.github.com");
     expect(releaseYml).toContain("--latest");
+    expect(releaseYml).toContain("tag_exists=true");
+    expect(releaseYml).toContain("release_exists=true");
+    expect(releaseYml).toContain("id: npm_state");
+    expect(releaseYml).toContain('npm view "@rilaptra/demo@${{ steps.version.outputs.version }}"');
+    expect(releaseYml).toContain("if: steps.npm_state.outputs.published != 'true'");
+    expect(releaseYml).toContain("if: steps.version.outputs.tag_exists == 'false'");
+    expect(releaseYml).toContain("if: steps.version.outputs.release_exists == 'false'");
+    expect(releaseYml).not.toContain("steps.version.outputs.exists");
   });
 
   test("runInit scaffolds files non-interactively and skips existing without --force", async () => {

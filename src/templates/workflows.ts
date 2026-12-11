@@ -214,8 +214,17 @@ jobs:
   const scope = opts.scope ?? "@rilaptra";
   const npmSteps = opts.publishNpm
     ? `
+      - name: Check npm registry for existing version
+        id: npm_state
+        run: |
+          if npm view "${opts.packageName}@\${{ steps.version.outputs.version }}" version >/dev/null 2>&1; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Publish to npmjs.org
-        if: steps.version.outputs.exists == 'false' && secrets.NPM_TOKEN != ''
+        if: steps.npm_state.outputs.published != 'true' && secrets.NPM_TOKEN != ''
         env:
           NPM_TOKEN: \${{ secrets.NPM_TOKEN }}
           NPM_CONFIG_USERCONFIG: \${{ runner.temp }}/.npmrc-npmjs
@@ -227,7 +236,6 @@ jobs:
   const ghPkgSteps = opts.publishGhPackages
     ? `
       - name: Publish to GitHub Packages
-        if: steps.version.outputs.exists == 'false'
         env:
           GITHUB_TOKEN: \${{ github.token }}
           NPM_CONFIG_USERCONFIG: \${{ runner.temp }}/.npmrc-ghpkg
@@ -236,7 +244,12 @@ jobs:
             echo "${scope}:registry=https://npm.pkg.github.com"
             echo "//npm.pkg.github.com/:_authToken=\${GITHUB_TOKEN}"
           } > "$NPM_CONFIG_USERCONFIG"
-          npm publish`
+
+          if npm view "${opts.packageName}@\${{ steps.version.outputs.version }}" version >/dev/null 2>&1; then
+            echo "v\${{ steps.version.outputs.version }} already exists on GitHub Packages — skipped."
+          else
+            npm publish
+          fi`
     : "";
 
   return `name: Release
@@ -283,26 +296,37 @@ jobs:
           bun test --parallel
           bun run build
 
-      - name: Read version
+      - name: Read package version & check release state
         id: version
+        env:
+          GH_TOKEN: \${{ github.token }}
         run: |
           VERSION=$(bun -p "require('./package.json').version")
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+
           if git rev-parse "v$VERSION" >/dev/null 2>&1; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "tag_exists=true" >> "$GITHUB_OUTPUT"
           else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "tag_exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "release_exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "release_exists=false" >> "$GITHUB_OUTPUT"
           fi
 ${npmSteps}${ghPkgSteps}
-      - name: Tag & GitHub Release
-        if: steps.version.outputs.exists == 'false'
-        env:
-          GH_TOKEN: \${{ github.token }}
+      - name: Create and push tag (if missing)
+        if: steps.version.outputs.tag_exists == 'false'
+        run: |
+          git tag "\${{ steps.version.outputs.tag }}"
+          git push origin "\${{ steps.version.outputs.tag }}"
+
+      - name: Extract release notes
+        if: steps.version.outputs.release_exists == 'false'
         run: |
           VERSION="\${{ steps.version.outputs.version }}"
-          git tag "v$VERSION"
-          git push origin "v$VERSION"
           if [ -f ".rship/release-notes.md" ]; then
             cp .rship/release-notes.md release-notes.md
           else
@@ -313,8 +337,14 @@ ${npmSteps}${ghPkgSteps}
             ' CHANGELOG.md > release-notes.md
           fi
           [ -s release-notes.md ] || echo "Release v$VERSION" > release-notes.md
-          gh release create "v$VERSION" \\
-            --title "v$VERSION" \\
+
+      - name: Create GitHub Release (if missing)
+        if: steps.version.outputs.release_exists == 'false'
+        env:
+          GH_TOKEN: \${{ github.token }}
+        run: |
+          gh release create "\${{ steps.version.outputs.tag }}" \\
+            --title "v\${{ steps.version.outputs.version }}" \\
             --target "$GITHUB_SHA" \\
             ${latestFlag} \\
             --notes-file release-notes.md
