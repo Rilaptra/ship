@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { tmpdir } from "node:os";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 
 import {
   applyPatches,
@@ -99,11 +100,22 @@ function applyReadmePatchBlocks(
 }
 
 async function restoreReleaseBackup(archivePath: string, cwd: string): Promise<void> {
+  const baseAbs = resolve(cwd);
   const bytes = await Bun.file(archivePath).bytes();
   const files = await new Bun.Archive(bytes).files();
   for (const [relPath, entry] of files) {
     if (relPath === ".rpatch-manifest.json") continue;
-    const abs = join(cwd, relPath);
+    const abs = resolve(baseAbs, relPath);
+    const rel = relative(baseAbs, abs);
+    if (
+      !rel ||
+      rel === ".." ||
+      rel.startsWith("../") ||
+      rel.startsWith("..\\") ||
+      isAbsolute(rel)
+    ) {
+      continue;
+    }
     mkdirSync(dirname(abs), { recursive: true });
     writeFileSync(abs, new Uint8Array(await entry.arrayBuffer()));
   }
@@ -126,7 +138,7 @@ async function createReleaseBackup(
     }));
 
   if (fakePatches.length === 0) return null;
-  const archivePath = join(cwd, ".rship", `backup-${Date.now()}.tar.gz`);
+  const archivePath = join(tmpdir(), `rship-backup-${Date.now()}.tar.gz`);
   const res = await createBackupArchive(fakePatches, cwd, archivePath);
   return res?.path ?? null;
 }
@@ -512,9 +524,17 @@ export async function runRelease(flags: ReleaseFlags): Promise<ReleaseOutcome> {
       applyReadmePatchBlocks(aiPlan.readmeBlocks, config.readmePath, cwd, log);
     }
 
-    // Auto-format generated manifests/CHANGELOG/README so git commit & prepublishOnly stay clean
+    // Format only release-managed files so git commit & prepublishOnly stay clean
     const bunBin = Bun.which("bun") ?? process.execPath;
-    await execAsyncCmd([bunBin, "fmt"], { cwd, silent: true });
+    const filesToFormat = [
+      config.changelogPath,
+      config.readmePath,
+      ...config.targets.map((t) => t.manifestPath),
+      ...(config.versionSync ? [config.versionSync.file] : []),
+    ].filter((p) => existsSync(join(cwd, p)));
+    if (filesToFormat.length > 0) {
+      await execAsyncCmd([bunBin, "fmt", ...filesToFormat], { cwd, silent: true });
+    }
 
     // Step 5: Optional Binary Compilation + SHA-256 Checksums
     printStep(5, 7, "Build Binaries & SHA-256 Checksums", quiet);
@@ -535,7 +555,17 @@ export async function runRelease(flags: ReleaseFlags): Promise<ReleaseOutcome> {
 
     // Step 6: Git Commit & Tag
     printStep(6, 7, "Git Commit & Tags", quiet);
-    gitRun(["add", "."], cwd);
+    gitRun(["add", "-u"], cwd);
+    const filesToStage = [
+      config.changelogPath,
+      config.readmePath,
+      releaseNotesFile,
+      ...config.targets.map((t) => t.manifestPath),
+      ...(config.versionSync ? [config.versionSync.file] : []),
+    ].filter((p) => existsSync(resolve(cwd, p)));
+    if (filesToStage.length > 0) {
+      gitRun(["add", "--", ...filesToStage], cwd);
+    }
     gitRun(["commit", "-m", aiPlan.commitMessage], cwd);
     committed = true;
 

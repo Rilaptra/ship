@@ -13,9 +13,10 @@ export function getGeminiApiKey(): string | undefined {
 }
 
 export async function fetchAvailableGeminiModels(apiKey: string): Promise<string[]> {
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`,
-  );
+  const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models", {
+    headers: { "x-goog-api-key": apiKey },
+    signal: AbortSignal.timeout(30_000),
+  });
   if (!res.ok) throw new Error(`Gemini API HTTP ${res.status}`);
   const data = (await res.json()) as {
     models?: Array<{ name: string; supportedGenerationMethods?: string[] }>;
@@ -109,11 +110,18 @@ ${cleanDiff}`;
 
 async function callGeminiJson(apiKey: string, model: string, prompt: string): Promise<string> {
   const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
     {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": apiKey,
+      },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { responseMimeType: "application/json" },
+      }),
+      signal: AbortSignal.timeout(30_000),
     },
   );
   const data = (await res.json()) as {

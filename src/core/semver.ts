@@ -100,6 +100,18 @@ const RE_EXPORT_DECL =
   /^([+-])export\s+(?:async\s+)?(?:function|class|interface|type|const|enum)\s+([A-Za-z0-9_]+)/;
 const RE_RUST_PUB = /^([+-])\s*pub\s+(?:async\s+)?(?:fn|struct|enum|trait|type)\s+([A-Za-z0-9_]+)/;
 
+function isIgnoredPath(file: string): boolean {
+  const norm = file.replace(/\\/g, "/");
+  return (
+    norm.startsWith(".") ||
+    norm.includes("/.") ||
+    norm.startsWith("generated/") ||
+    norm.includes("/generated/") ||
+    norm.endsWith(".tmp") ||
+    norm.endsWith(".tar.gz")
+  );
+}
+
 // Deterministic SemVer 2.0.0 diff + commit analyzer so both offline releases and
 // AI prompts have concrete evidence for MAJOR vs MINOR vs PATCH decisions.
 export function analyzeDiffForSemver(diff: string, recentCommits: string[] = []): SemverAnalysis {
@@ -122,6 +134,7 @@ export function analyzeDiffForSemver(diff: string, recentCommits: string[] = [])
   }
 
   for (const file of deletedFiles) {
+    if (isIgnoredPath(file)) continue;
     if (/^(?:src|lib|bin)\//.test(file) && !file.includes(".test.")) {
       breakingSignals.push({
         level: "major",
@@ -132,6 +145,7 @@ export function analyzeDiffForSemver(diff: string, recentCommits: string[] = [])
   }
 
   for (const file of addedFiles) {
+    if (isIgnoredPath(file)) continue;
     if (/^(?:src|lib|bin|app)\//.test(file) && !file.includes(".test.")) {
       minorSignals.push({
         level: "minor",
@@ -151,7 +165,12 @@ export function analyzeDiffForSemver(diff: string, recentCommits: string[] = [])
       currentFile = hdr[2];
       continue;
     }
-    if (!currentFile || currentFile.includes(".test.") || currentFile.startsWith("tests/")) {
+    if (
+      !currentFile ||
+      isIgnoredPath(currentFile) ||
+      currentFile.includes(".test.") ||
+      currentFile.startsWith("tests/")
+    ) {
       continue;
     }
     if (currentFile === "package.json") {

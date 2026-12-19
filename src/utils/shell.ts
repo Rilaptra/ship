@@ -181,12 +181,9 @@ export async function smartPushTag(tag: string, cwd = process.cwd()): Promise<vo
   const push = await execAsyncCmd([git, "push", "origin", tag], { cwd, silent: true });
   if (push.ok) return;
   if (push.stderr.includes("already exists")) {
-    const force = await execAsyncCmd([git, "push", "--force", "origin", tag], {
-      cwd,
-      silent: true,
-    });
-    if (!force.ok) throw new Error(`git push --force tag failed: ${force.stderr}`);
-    return;
+    throw new Error(
+      `Remote tag "${tag}" already exists on origin — delete or bump version instead of force-pushing.`,
+    );
   }
   throw new Error(push.stderr || push.stdout || `git push tag ${tag} failed`);
 }
